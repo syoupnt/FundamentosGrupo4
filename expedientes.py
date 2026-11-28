@@ -1,16 +1,6 @@
-
-from datetime import datetime
-
-from almacenamiento import guardar_expedientes
-from colores import BLUE, BRIGHT, CYAN, GREEN, RED, RESET, YELLOW
-from entradas import pedir_entero_positivo, pedir_texto
-from validaciones import (
-    validar_correo,
-    validar_dni,
-    validar_nombre,
-    validar_telefono,
-)
-
+#################################
+#         Carlos Matías         #
+#################################
 
 ESTADOS = [
     "Recibido",
@@ -19,7 +9,6 @@ ESTADOS = [
     "Atendido",
     "Observado"
 ]
-
 
 AREAS_RESPONSABLES = [
     "Área de Administración",
@@ -30,19 +19,292 @@ AREAS_RESPONSABLES = [
     "Área de Tecnologías de la Información"
 ]
 
+def preparar_expediente(registro):
+    if len(registro) == 7:
+        observacion = registro[6] or ""
+        registro[6] = "Observado" if observacion else "Recibido"
+        registro.extend(["", [], "", "", observacion, observacion])
+
+    if registro[11] != registro[12]:
+        registro[11] = registro[12]
+        if registro[12]:
+            registro[6] = "Observado"
+            registro[10] = datetime.datetime.now().astimezone().isoformat(
+                timespec="seconds"
+            )
+        else:
+            registro[6] = "Recibido"
+            registro[9] = ""
+
+def crear_notificacion(registro, estado_anterior, motivo):
+    estado_actual = registro[6]
+    codigo = registro[4]
+    if estado_anterior == estado_actual:
+        mensaje = f"Su expediente {codigo} mantiene el estado {estado_actual}."
+    else:
+        mensaje = (
+            f"Su expediente {codigo} cambió de estado: "
+            f"{estado_anterior} -> {estado_actual}."
+        )
+    if motivo:
+        mensaje += f" {motivo}"
+
+    notificacion = [
+        datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+        mensaje,
+    ]
+    registro[8].append(notificacion)
+    return notificacion
+
+def mostrar_notificacion(registro, notificacion):
+    print("\n=== NOTIFICACIÓN AL CIUDADANO ===")
+    print("Para:", registro[1], "| DNI:", registro[0])
+    print("Correo:", registro[10])
+    print("Celular:", registro[2])
+    print("Asunto: Estado de su expediente", registro[4])
+    print("Mensaje:", notificacion[1])
+
+def pedir_expediente(expedientes, mensaje):
+    codigo = entradas.pedir_texto(mensaje)
+    encontrados = buscar_registros(expedientes, codigo)
+    if not encontrados:
+        print("Expediente no encontrado.")
+        return None
+    registro = encontrados[0]
+    preparar_expediente(registro)
+    return registro
+
+def pedir_expedientes(expedientes):
+    criterio = entradas.pedir_texto(
+        "Ingrese el código del expediente o el DNI: "
+    )
+    encontrados = buscar_registros(expedientes, criterio)
+    if not encontrados:
+        print("No se encontraron expedientes.")
+        return []
+    for registro in encontrados:
+        preparar_expediente(registro)
+    return encontrados
+
+def seleccionar_opcion(opciones, mensaje):
+    for indice, opcion in enumerate(opciones, start=1):
+        print(f"{indice}. {opcion}")
+    numero = entradas.pedir_entero_positivo(mensaje)
+    if numero > len(opciones):
+        print("Opción no válida.")
+        return None
+    return opciones[numero - 1]
+
+def actualizar_estado(expedientes):
+    print("\n=== ACTUALIZAR ESTADO ===")
+    registro = pedir_expediente(
+        expedientes,
+        "Ingrese código de expediente: "
+    )
+    if registro is None:
+        return
+
+    print("Estados disponibles:")
+    nuevo_estado = seleccionar_opcion(
+        ESTADOS,
+        "Seleccione el nuevo estado: "
+    )
+    if nuevo_estado is None:
+        return
+
+    estado_anterior = registro[6]
+    if nuevo_estado == estado_anterior:
+        print("El expediente ya se encuentra en ese estado.")
+        return
+
+    registro[6] = nuevo_estado
+    notificacion = crear_notificacion(registro, estado_anterior, "")
+    if almacenamiento.guardar_expedientes(expedientes):
+        mostrar_notificacion(registro, notificacion)
+        print("Estado actualizado correctamente.")
+        return
+
+    registro[6] = estado_anterior
+    registro[8].pop()
+    print("No se pudo guardar el cambio.")
+
+def buscar_expediente(expedientes):
+    print("\n=== CONSULTA DE EXPEDIENTES ===")
+    encontrados = pedir_expedientes(expedientes)
+    for registro in encontrados:
+        print("\n---------- EXPEDIENTE ----------")
+        print("Código:", registro[4])
+        print("DNI:", registro[0])
+        print("Ciudadano:", registro[1])
+        print("Celular:", registro[2])
+        print("Trámite:", registro[3])
+        print("Fecha:", registro[5])
+        print("Estado:", registro[6])
+        print("Área responsable:", registro[7])
+        print("Observación:", registro[12])
+        print("Notificaciones:", len(registro[8]))
+        print("-------------------------------")
+
+def consultar_notificaciones(expedientes):
+    print("\n=== NOTIFICACIONES AL CIUDADANO ===")
+    encontrados = pedir_expedientes(expedientes)
+    for registro in encontrados:
+        print("\n---------- NOTIFICACIONES ----------")
+        print("Expediente:", registro[4])
+        print("Ciudadano:", registro[1])
+        print("Correo:", registro[10])
+        notificaciones = registro[8]
+        if not notificaciones:
+            print("Todavía no hay notificaciones.")
+        for notificacion in notificaciones:
+            print("-", notificacion[0], "|", notificacion[1])
+        print("-------------------------------------")
+
+def derivar_expediente(expedientes):
+    print("\n=== DERIVAR DOCUMENTOS A UN ÁREA ===")
+    registro = pedir_expediente(
+        expedientes,
+        "Ingrese código de expediente: "
+    )
+    if registro is None:
+        return
+
+    print("Áreas disponibles:")
+    area = seleccionar_opcion(
+        AREAS_RESPONSABLES,
+        "Seleccione el área responsable: "
+    )
+    if area is None:
+        return
+
+    estado_anterior = registro[6]
+    area_anterior = registro[7]
+    registro[6] = "Derivado"
+    registro[7] = area
+    notificacion = crear_notificacion(
+        registro,
+        estado_anterior,
+        f"Área responsable: {area}."
+    )
+    if almacenamiento.guardar_expedientes(expedientes):
+        mostrar_notificacion(registro, notificacion)
+        print("Expediente derivado correctamente.")
+        return
+
+    registro[6] = estado_anterior
+    registro[7] = area_anterior
+    registro[8].pop()
+    print("No se pudo guardar la derivación.")
+
+def generar_reporte(expedientes):
+    print("=== REPORTE DIARIO DE MESA DE PARTES ===")
+    hoy = datetime.datetime.now().astimezone().date().isoformat()
+    registros_hoy = []
+    for registro in expedientes:
+        preparar_expediente(registro)
+        if str(registro[5]).startswith(hoy):
+            registros_hoy.append(registro)
+    print("Fecha del reporte:", hoy)
+    print("Total de expedientes ingresados hoy:", len(registros_hoy))
+    if not registros_hoy:
+        print("No existen trámites registrados hoy.")
+        return
+
+    for titulo, indice in (
+        ("Cantidad por tipo de trámite:", 3),
+        ("Cantidad por estado:", 6)
+    ):
+        print("\n" + titulo)
+        conteo = []
+        for registro in registros_hoy:
+            valor = registro[indice] or "Sin especificar"
+            for grupo in conteo:
+                if grupo[0] == valor:
+                    grupo[1] += 1
+                    break
+            else:
+                conteo.append([valor, 1])
+        for valor, cantidad in conteo:
+            print(f"- {valor}: {cantidad}")
+    print("\nReporte generado correctamente.")
+
+def listar_expedientes(expedientes):
+    print("\n=== LISTA DE EXPEDIENTES ===")
+    if not expedientes:
+        print("Todavía no existen registros.")
+        return
+
+    for registro in expedientes:
+        preparar_expediente(registro)
+        print(registro[4], "|", registro[1], "|", registro[3], "|", registro[6])
+
+#################################
+#         Deyvis Marcos         #
+#################################
+
+import validaciones
+import entradas
+import datetime
+import almacenamiento
+
+def registrar_tramite(expedientes):
+    DNI = pedir_datos(validaciones.validar_dni, "DNI (8 dígitos)")
+
+    Nombre = pedir_datos(validaciones.validar_nombre, "Nombre")
+
+    telefono = pedir_datos(validaciones.validar_telefono, "telefono (9 digitos)")
+
+    tipo_tramite = entradas.pedir_texto("Tipo de trámite: ")
+
+    codigo = generar_codigo_expediente(expedientes)
+
+    fecha_hora = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+
+    nuevo_expediente = [DNI, Nombre, telefono, tipo_tramite, codigo, fecha_hora, None]
+
+    expedientes.append(nuevo_expediente)
+
+    almacenamiento.guardar_expedientes(expedientes)
+    
+    print("ya se guardo el expediente")
+
+def registrar_observacion(expedientes):
+    codigo = entradas.pedir_texto("ingerse el codigo del expediente: ")
+    registros = buscar_registros(expedientes, codigo)
+    registro = registros [0]
+    observacion = entradas.pedir_texto("ingrese la observacion: ")
+    registro[-1] = observacion 
+    almacenamiento.guardar_expedientes(expedientes)
+        
+    print("se registro la observavion correctamente")
+
+# FUNCIONES DE AYUDA
+
+def pedir_datos(funcion_validacion, mensaje):
+    while True:
+        datos = input(f'Ingrese su {mensaje}: ')
+        validacion = funcion_validacion(datos)
+
+        if validacion:
+            break
+        else:
+            print(f"{mensaje} inválido. Por favor, ingrese un {mensaje} válido.")
+    
+    return datos
 
 def generar_codigo_expediente(expedientes):
     """
     Genera códigos correlativos según el año actual.
     Ejemplo: EXP-2026-001.
     """
-    anio = datetime.now().year
+    anio = datetime.datetime.now().year
     prefijo = f"EXP-{anio}-"
 
     numeros_existentes = []
 
     for registro in expedientes:
-        codigo = registro.get("expediente", "")
+        
+        codigo = registro[4]
 
         if codigo.startswith(prefijo):
             try:
@@ -54,97 +316,6 @@ def generar_codigo_expediente(expedientes):
     siguiente = max(numeros_existentes, default=0) + 1
 
     return f"{prefijo}{siguiente:03d}"
-
-
-def registrar_tramite(expedientes):
-    print(BRIGHT + CYAN + "\n=== REGISTRO DE NUEVO TRÁMITE ===" + RESET)
-    
-
-    while True:
-        dni = input(YELLOW + "Ingrese DNI (8 dígitos): " + RESET).strip()
-
-        if validar_dni(dni):
-            break
-
-        print(RED + "Error: El DNI debe tener exactamente 8 números." + RESET)
-
-    while True:
-        nombre = input(YELLOW + "Nombres completos: " + RESET).strip()
-
-        if validar_nombre(nombre):
-            break
-
-        print(RED + "Error: Ingrese un nombre válido." + RESET)
-
-    while True:
-        telefono = input(YELLOW + "Celular (9 dígitos): " + RESET).strip()
-
-        if validar_telefono(telefono):
-            break
-
-        print(RED + "Error: El celular debe tener 9 números." + RESET)
-
-    while True:
-        correo = input(YELLOW + "Correo electrónico: " + RESET).strip()
-
-        if validar_correo(correo):
-            break
-
-        print(RED + "Error: Ingrese un correo electrónico válido." + RESET)
-
-    tipo_tramite = pedir_texto("Tipo de trámite: ")
-    codigo = generar_codigo_expediente(expedientes)
-    fecha_hora = datetime.now().astimezone().isoformat(timespec="seconds")
-
-    nuevo_expediente = {
-        "expediente": codigo,
-        "dni": dni,
-        "nombre": nombre,
-        "telefono": telefono,
-        "correo": correo,
-        "tipo_tramite": tipo_tramite,
-        "fecha_hora": fecha_hora,
-        "estado": "Recibido"
-    }
-
-    expedientes.append(nuevo_expediente)
-
-    if not guardar_expedientes(expedientes):
-        expedientes.pop()
-        print(RED + "No se pudo completar el registro." + RESET)
-        return
-
-    print(GREEN + "\n¡TRÁMITE REGISTRADO CORRECTAMENTE!" + RESET)
-    print(CYAN + "========== CARGO DIGITAL ==========" + RESET)
-    print("Expediente:", codigo)
-    print("Ciudadano:", nombre)
-    print("DNI:", dni)
-    print("Tipo de trámite:", tipo_tramite)
-    print("Fecha y hora:", fecha_hora)
-    print("Estado:", "Recibido")
-    print(CYAN + "===================================" + RESET)
-
-
-def mostrar_detalle(registro):
-    print(BLUE + "\n---------- EXPEDIENTE ----------" + RESET)
-    print("Código:", registro.get("expediente", ""))
-    print("DNI:", registro.get("dni", ""))
-    print("Ciudadano:", registro.get("nombre", ""))
-    print("Celular:", registro.get("telefono", ""))
-    print("Correo:", registro.get("correo", ""))
-    print("Trámite:", registro.get("tipo_tramite", ""))
-    print("Fecha:", registro.get("fecha_hora", ""))
-    print("Estado:", registro.get("estado", ""))
-
-    if registro.get("area_responsable"):
-        print("Área responsable:", registro.get("area_responsable"))
-
-    if registro.get("observacion"):
-        print("Observación:", registro.get("observacion"))
-
-    print("Notificaciones:", len(registro.get("notificaciones", [])))
-    print(BLUE + "-------------------------------" + RESET)
-
 
 def buscar_registros(expedientes, criterio, indice=0):
     """
@@ -162,8 +333,8 @@ def buscar_registros(expedientes, criterio, indice=0):
     criterio = criterio.strip().lower()
     encontrados = buscar_registros(expedientes, criterio, indice + 1)
 
-    codigo = registro.get("expediente", "").lower()
-    dni = registro.get("dni", "")
+    codigo = registro[4].lower()
+    dni = registro[0]
 
     if criterio == codigo or criterio == dni:
         encontrados.insert(0, registro)
@@ -171,292 +342,5 @@ def buscar_registros(expedientes, criterio, indice=0):
     return encontrados
 
 
-def buscar_expediente(expedientes):
-    print(BRIGHT + CYAN + "\n=== CONSULTA DE EXPEDIENTES ===" + RESET)
 
-    criterio = pedir_texto(
-        "Ingrese el código del expediente o el DNI: "
-    )
 
-    encontrados = buscar_registros(expedientes, criterio)
-
-    if not encontrados:
-        print(RED + "No se encontraron expedientes." + RESET)
-        return
-
-    for registro in encontrados:
-        mostrar_detalle(registro)
-
-
-def listar_expedientes(expedientes):
-    print(BRIGHT + CYAN + "\n=== LISTA DE EXPEDIENTES ===" + RESET)
-
-    if not expedientes:
-        print(YELLOW + "Todavía no existen registros." + RESET)
-        return
-
-    for registro in expedientes:
-        print(
-            registro.get("expediente", ""),
-            "|",
-            registro.get("nombre", ""),
-            "|",
-            registro.get("tipo_tramite", ""),
-            "|",
-            registro.get("estado", "")
-        )
-
-
-def actualizar_estado(expedientes):
-    print(BRIGHT + CYAN + "\n=== ACTUALIZAR ESTADO ===" + RESET)
-
-    codigo = pedir_texto("Ingrese código de expediente: ").upper()
-
-    encontrados = buscar_registros(expedientes, codigo)
-
-    if not encontrados:
-        print(RED + "Expediente no encontrado." + RESET)
-        return
-
-    registro_encontrado = encontrados[0]
-
-    print("Estados disponibles:")
-
-    for indice, estado in enumerate(ESTADOS, start=1):
-        print(f"{indice}. {estado}")
-
-    opcion = pedir_entero_positivo("Seleccione el nuevo estado: ")
-
-    if opcion < 1 or opcion > len(ESTADOS):
-        print(RED + "Opción de estado no válida." + RESET)
-        return
-
-    nuevo_estado = ESTADOS[opcion - 1]
-    estado_anterior = registro_encontrado["estado"]
-
-    if nuevo_estado == estado_anterior:
-        print(YELLOW + "El expediente ya se encuentra en ese estado." + RESET)
-        return
-
-    registro_encontrado["estado"] = nuevo_estado
-    notificacion = crear_notificacion(registro_encontrado, estado_anterior, "")
-
-    if guardar_expedientes(expedientes):
-        mostrar_notificacion(registro_encontrado, notificacion)
-        print(GREEN + "Estado actualizado correctamente." + RESET)
-        return
-
-    registro_encontrado["estado"] = estado_anterior
-    descartar_notificacion(registro_encontrado, notificacion)
-    print(RED + "No se pudo guardar el cambio." + RESET)
-
-
-def crear_notificacion(registro, estado_anterior, motivo):
-    """
-    Agrega al expediente el mensaje que se mostrará
-    al ciudadano cuando cambie el estado de su trámite.
-    """
-    codigo = registro.get("expediente", "")
-    estado_actual = registro.get("estado", "")
-    fecha_hora = datetime.now().astimezone().isoformat(timespec="seconds")
-
-    if estado_anterior == estado_actual:
-        mensaje = f"Su expediente {codigo} mantiene el estado {estado_actual}."
-    else:
-        mensaje = (
-            f"Su expediente {codigo} cambió de estado: "
-            f"{estado_anterior} -> {estado_actual}."
-        )
-
-    if motivo:
-        mensaje += f" {motivo}"
-
-    notificacion = {
-        "fecha_hora": fecha_hora,
-        "mensaje": mensaje
-    }
-
-    registro.setdefault("notificaciones", []).append(notificacion)
-
-    return notificacion
-
-
-def mostrar_notificacion(registro, notificacion):
-    """Muestra el aviso que recibiría el ciudadano."""
-    print(BRIGHT + GREEN + "\n=== NOTIFICACIÓN AL CIUDADANO ===" + RESET)
-    print("Para:", registro.get("nombre", ""), "| DNI:", registro.get("dni", ""))
-    print("Correo:", registro.get("correo", ""))
-    print("Celular:", registro.get("telefono", ""))
-    print("Asunto: Estado de su expediente", registro.get("expediente", ""))
-    print("Mensaje:", notificacion.get("mensaje", ""))
-    print(GREEN + "===================================" + RESET)
-
-
-def descartar_notificacion(registro, notificacion):
-    """Elimina la notificación cuando no se pudo guardar el cambio."""
-    notificaciones = registro.get("notificaciones", [])
-
-    if notificacion in notificaciones:
-        notificaciones.remove(notificacion)
-
-
-def derivar_expediente(expedientes):
-    print(BRIGHT + CYAN + "\n=== DERIVAR DOCUMENTOS A UN ÁREA ===" + RESET)
-
-    codigo = pedir_texto("Ingrese código de expediente: ").upper()
-
-    encontrados = buscar_registros(expedientes, codigo)
-
-    if not encontrados:
-        print(RED + "Expediente no encontrado." + RESET)
-        return
-
-    registro = encontrados[0]
-
-    print("Áreas disponibles:")
-
-    for indice, area in enumerate(AREAS_RESPONSABLES, start=1):
-        print(f"{indice}. {area}")
-
-    opcion = pedir_entero_positivo("Seleccione el área responsable: ")
-
-    if opcion < 1 or opcion > len(AREAS_RESPONSABLES):
-        print(RED + "Opción de área no válida." + RESET)
-        return
-
-    area = AREAS_RESPONSABLES[opcion - 1]
-    estado_anterior = registro["estado"]
-    registro["estado"] = "Derivado"
-    registro["area_responsable"] = area
-    notificacion = crear_notificacion(
-        registro,
-        estado_anterior,
-        f"Área responsable: {area}."
-    )
-
-    if guardar_expedientes(expedientes):
-        mostrar_notificacion(registro, notificacion)
-        print(GREEN + "Expediente derivado correctamente." + RESET)
-        return
-
-    registro["estado"] = estado_anterior
-    registro.pop("area_responsable", None)
-    descartar_notificacion(registro, notificacion)
-    print(RED + "No se pudo guardar la derivación." + RESET)
-
-
-def registrar_observacion(expedientes):
-    print(BRIGHT + CYAN + "\n=== REGISTRAR OBSERVACIÓN ===" + RESET)
-
-    codigo = pedir_texto("Ingrese código de expediente: ").upper()
-
-    encontrados = buscar_registros(expedientes, codigo)
-
-    if not encontrados:
-        print(RED + "Expediente no encontrado." + RESET)
-        return
-
-    registro = encontrados[0]
-
-    detalle = pedir_texto("Documento o requisito faltante: ")
-
-    estado_anterior = registro["estado"]
-    registro["estado"] = "Observado"
-    registro["observacion"] = detalle
-    registro["fecha_observacion"] = (
-        datetime.now().astimezone().isoformat(timespec="seconds")
-    )
-    notificacion = crear_notificacion(
-        registro,
-        estado_anterior,
-        f"Falta el siguiente requisito: {detalle}."
-    )
-
-    if guardar_expedientes(expedientes):
-        mostrar_notificacion(registro, notificacion)
-        print(GREEN + "Observación registrada correctamente." + RESET)
-        return
-
-    registro["estado"] = estado_anterior
-    registro.pop("observacion", None)
-    registro.pop("fecha_observacion", None)
-    descartar_notificacion(registro, notificacion)
-    print(RED + "No se pudo guardar la observación." + RESET)
-
-
-def consultar_notificaciones(expedientes):
-    print(BRIGHT + CYAN + "\n=== NOTIFICACIONES AL CIUDADANO ===" + RESET)
-
-    criterio = pedir_texto(
-        "Ingrese el código del expediente o el DNI: "
-    )
-
-    encontrados = buscar_registros(expedientes, criterio)
-
-    if not encontrados:
-        print(RED + "No se encontraron expedientes." + RESET)
-        return
-
-    for registro in encontrados:
-        notificaciones = registro.get("notificaciones", [])
-
-        print(BLUE + "\n---------- NOTIFICACIONES ----------" + RESET)
-        print("Expediente:", registro.get("expediente", ""))
-        print("Ciudadano:", registro.get("nombre", ""))
-        print("Correo:", registro.get("correo", ""))
-
-        if not notificaciones:
-            print(YELLOW + "Todavía no hay notificaciones." + RESET)
-
-        for notificacion in notificaciones:
-            print(
-                "-",
-                notificacion.get("fecha_hora", ""),
-                "|",
-                notificacion.get("mensaje", "")
-            )
-
-        print(BLUE + "-------------------------------------" + RESET)
-
-
-def generar_reporte(expedientes):
-    print(BRIGHT + CYAN + "\n=== REPORTE DIARIO DE MESA DE PARTES ===" + RESET)
-
-    hoy = datetime.now().astimezone().date().isoformat()
-
-    registros_hoy = [
-        registro
-        for registro in expedientes
-        if registro.get("fecha_hora", "").startswith(hoy)
-    ]
-
-    print("Fecha del reporte:", hoy)
-    print("Total de expedientes ingresados hoy:", len(registros_hoy))
-
-    if not registros_hoy:
-        print(YELLOW + "No existen trámites registrados hoy." + RESET)
-        return
-
-    print("\nCantidad por tipo de trámite:")
-
-    conteo = {}
-
-    for registro in registros_hoy:
-        tipo = registro.get("tipo_tramite", "Sin especificar")
-        conteo[tipo] = conteo.get(tipo, 0) + 1
-
-    for tipo, cantidad in conteo.items():
-        print(f"- {tipo}: {cantidad}")
-
-    print("\nCantidad por estado:")
-
-    conteo_estados = {}
-
-    for registro in registros_hoy:
-        estado = registro.get("estado", "Sin estado")
-        conteo_estados[estado] = conteo_estados.get(estado, 0) + 1
-
-    for estado, cantidad in conteo_estados.items():
-        print(f"- {estado}: {cantidad}")
-
-    print(GREEN + "\nReporte generado correctamente." + RESET)
