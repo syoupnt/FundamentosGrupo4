@@ -35,26 +35,9 @@ def pedir_solo_numeros(mensaje, longitud=None):
         return dato
 
 
-def pedir_entero_positivo(mensaje):
-    """Evita errores cuando se ingresan letras en un número"""
-    
-    while True:
-        dato = input(YELLOW + mensaje + RESET).strip()
-
-        try:
-            numero = int(dato)
-
-            if numero > 0:
-                return numero
-            
-            print(RED + "Ingrese un número mayor que cero..." + RESET)
-
-        except ValueError:
-            print(RED + "Error: Debe ingresar un número entero..." + RESET)
-
-
 def pedir_entero_positivo(mensaje, maximo=None):
-    """Pide un entero mayor que cero. Opcionalmente limita el máximo."""
+    """Evita errores cuando se ingresan letras en un número y
+    Opcionalmente limita el máximo"""
     
     while True:
         dato = input(YELLOW + mensaje + RESET).strip()
@@ -62,6 +45,7 @@ def pedir_entero_positivo(mensaje, maximo=None):
         try:
             numero = int(dato)
         except ValueError:
+            
             print(RED + "Error: Debe ingresar un número entero..." + RESET)
             continue
 
