@@ -86,7 +86,7 @@ def generar_codigo_expediente(expedientes):
     for registro in expedientes:
         
         codigo = registro[4]
-
+    # comprueba si el código comienza con el prefijo indicado.
         if codigo.startswith(prefijo):
             try:
                 numero = int(codigo.split("-")[-1])
@@ -105,7 +105,7 @@ def buscar_registros(expedientes, criterio ):
     for  registro in expedientes:
         codigo = registro [4].lower() 
         dni = registro [0]
-        
+    #comprueba si el dato del usurio coincide con el codigo o el dni    
         if criterio == codigo or criterio == dni:
             encontrados.insert(0, registro)
         
